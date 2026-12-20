@@ -91,7 +91,7 @@ public final class ScanSession {
   public var canStart: Bool {
     guard case .ready(let device) = status, !isBusy else { return false }
     return settings.gamma > 0 && settings.gamma.isFinite
-      && settings.area.sizeMM(bedWidthMM: device.widthMM, bedHeightMM: device.heightMM) != nil
+      && settings.area.rectMM(bedWidthMM: device.widthMM, bedHeightMM: device.heightMM) != nil
   }
 
   public var statusText: String {

@@ -39,32 +39,69 @@ public struct ScanArea: Codable, Equatable, Sendable {
   public var paper: PaperSize
   public var customWidthMM: Double
   public var customHeightMM: Double
+  /// Offset of the custom area from the glass's top-left corner. Kept when the
+  /// paper size changes so switching back to Custom restores the position.
+  public var customXMM: Double
+  public var customYMM: Double
 
-  public init(paper: PaperSize, customWidthMM: Double, customHeightMM: Double) {
+  public init(
+    paper: PaperSize, customWidthMM: Double, customHeightMM: Double,
+    customXMM: Double = 0, customYMM: Double = 0
+  ) {
     self.paper = paper
     self.customWidthMM = customWidthMM
     self.customHeightMM = customHeightMM
+    self.customXMM = customXMM
+    self.customYMM = customYMM
   }
 
-  /// Area in millimetres, or nil for a custom size that is not positive (which
-  /// the scanner would reject or turn into an empty image).
-  public func sizeMM(bedWidthMM: Double, bedHeightMM: Double) -> (width: Double, height: Double)? {
+  private enum CodingKeys: String, CodingKey {
+    case paper, customWidthMM, customHeightMM, customXMM, customYMM
+  }
+
+  // Every field is optional so settings saved before the position existed keep
+  // their paper and size instead of failing to decode and resetting.
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    paper = try c.decodeIfPresent(PaperSize.self, forKey: .paper) ?? .a4
+    customWidthMM = try c.decodeIfPresent(Double.self, forKey: .customWidthMM) ?? 100
+    customHeightMM = try c.decodeIfPresent(Double.self, forKey: .customHeightMM) ?? 100
+    customXMM = try c.decodeIfPresent(Double.self, forKey: .customXMM) ?? 0
+    customYMM = try c.decodeIfPresent(Double.self, forKey: .customYMM) ?? 0
+  }
+
+  /// The area on the glass in millimetres, origin top-left, clipped to the bed;
+  /// nil for a custom area that is empty, starts off the glass or is not a
+  /// number (the scanner would reject it or return an empty image).
+  public func rectMM(bedWidthMM: Double, bedHeightMM: Double) -> CGRect? {
+    let x: Double
+    let y: Double
+    let w: Double
+    let h: Double
     switch paper {
     case .wholeGlass:
-      return (bedWidthMM, bedHeightMM)
+      (x, y, w, h) = (0, 0, bedWidthMM, bedHeightMM)
     case .custom:
-      guard customWidthMM > 0, customHeightMM > 0 else { return nil }
-      return (customWidthMM, customHeightMM)
+      (x, y, w, h) = (customXMM, customYMM, customWidthMM, customHeightMM)
     default:
-      return paper.fixedSizeMM
+      guard let size = paper.fixedSizeMM else { return nil }
+      (x, y, w, h) = (0, 0, size.width, size.height)
     }
+    // Written as positive comparisons so NaN fails them. The right and bottom
+    // edges are clamped by hand rather than with CGRect.intersection so that an
+    // infinite size clamps to the bed instead of producing an infinite rect.
+    guard w > 0, h > 0, x >= 0, y >= 0, x < bedWidthMM, y < bedHeightMM else { return nil }
+    let maxX = min(x + w, bedWidthMM)
+    let maxY = min(y + h, bedHeightMM)
+    guard maxX > x, maxY > y else { return nil }
+    return CGRect(x: x, y: y, width: maxX - x, height: maxY - y)
   }
 
   public func label(bedWidthMM: Double, bedHeightMM: Double) -> String {
-    guard let s = sizeMM(bedWidthMM: bedWidthMM, bedHeightMM: bedHeightMM) else {
+    guard let r = rectMM(bedWidthMM: bedWidthMM, bedHeightMM: bedHeightMM) else {
       return paper.label
     }
-    let dims = "\(Self.format(s.width)) × \(Self.format(s.height)) mm"
+    let dims = "\(Self.format(r.width)) × \(Self.format(r.height)) mm"
     return paper == .custom ? dims : "\(paper.label) · \(dims)"
   }
 
@@ -83,20 +120,25 @@ public enum Geometry {
   public static func parameters(
     dpi: Int, color: Bool, gamma: Double, area: ScanArea, device: Device
   ) throws -> ScanParameters {
-    guard let size = area.sizeMM(bedWidthMM: device.widthMM, bedHeightMM: device.heightMM) else {
+    guard let rect = area.rectMM(bedWidthMM: device.widthMM, bedHeightMM: device.heightMM) else {
       throw GeometryError.invalidArea
     }
     let maxWidth = device.flatbedPixels * dpi / device.opticalDPI
     let maxHeight = device.flatbedLines * dpi / device.opticalDPI
     // Clamp in the floating-point domain: Int(Double) traps on infinity or
-    // out-of-range values, and custom sizes come straight from user input.
+    // out-of-range values, and custom values come straight from user input.
     func pixels(_ mm: Double, max limit: Int) -> Int {
       Int(min((mm / 25.4 * Double(dpi)).rounded(), Double(limit)))
     }
+    let x = pixels(rect.minX, max: maxWidth)
+    let y = pixels(rect.minY, max: maxHeight)
+    // Rounding the origin and the size separately can overshoot the bed by one
+    // pixel, so the size is limited to what remains after the origin.
+    let width = min(pixels(rect.width, max: maxWidth), maxWidth - x)
+    let height = min(pixels(rect.height, max: maxHeight), maxHeight - y)
+    guard width > 0, height > 0 else { throw GeometryError.invalidArea }
     return ScanParameters(
-      dpi: dpi, color: color, x: 0, y: 0,
-      width: pixels(size.width, max: maxWidth), height: pixels(size.height, max: maxHeight),
-      gamma: gamma)
+      dpi: dpi, color: color, x: x, y: y, width: width, height: height, gamma: gamma)
   }
 
   /// The preview always covers the whole glass in colour, at a low resolution
@@ -110,11 +152,11 @@ public enum Geometry {
 
   /// The area as fractions of the bed, origin top-left, clamped to 0...1.
   public static func outline(area: ScanArea, device: Device) -> CGRect? {
-    guard let size = area.sizeMM(bedWidthMM: device.widthMM, bedHeightMM: device.heightMM) else {
+    guard let r = area.rectMM(bedWidthMM: device.widthMM, bedHeightMM: device.heightMM) else {
       return nil
     }
     return CGRect(
-      x: 0, y: 0,
-      width: min(size.width / device.widthMM, 1), height: min(size.height / device.heightMM, 1))
+      x: r.minX / device.widthMM, y: r.minY / device.heightMM,
+      width: r.width / device.widthMM, height: r.height / device.heightMM)
   }
 }

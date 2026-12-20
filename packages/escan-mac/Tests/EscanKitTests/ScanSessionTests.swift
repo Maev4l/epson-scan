@@ -352,4 +352,13 @@ private func fixedNow() -> Date {
     h.fake.release()
     await settled(h)
   }
+
+  @Test func oldSettingsWithoutPositionKeepTheirArea() throws {
+    let json = #"{"area":{"paper":"custom","customWidthMM":85,"customHeightMM":55},"dpi":600}"#
+    let s = try JSONDecoder().decode(ScanSettings.self, from: Data(json.utf8))
+    #expect(s.area.paper == .custom)
+    #expect(s.area.customWidthMM == 85 && s.area.customHeightMM == 55)
+    #expect(s.area.customXMM == 0 && s.area.customYMM == 0)
+    #expect(s.dpi == 600)
+  }
 }
