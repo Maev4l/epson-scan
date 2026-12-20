@@ -27,21 +27,21 @@ public enum TransportError: Error, Equatable, LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .unreachable(let host, let reason):
-      return "Cannot reach the scanner at \(host): \(reason)"
+      "Cannot reach the scanner at \(host): \(reason)"
     case .timedOut:
-      return "The scanner stopped responding (timed out)."
+      "The scanner stopped responding (timed out)."
     case .lockRefused:
       // A refused lock is the scanner's way of saying someone else holds it;
       // say so instead of showing a protocol detail the user cannot act on.
-      return "The scanner is in use by another computer."
+      "The scanner is in use by another computer."
     case .badHeader:
-      return "The scanner sent an unexpected reply."
+      "The scanner sent an unexpected reply."
     case .packetTooLarge(let size):
-      return "The scanner sent an oversized packet (\(size) bytes)."
+      "The scanner sent an oversized packet (\(size) bytes)."
     case .invalidReplyLength:
-      return "Internal error: a scanner command must ask for a positive reply length."
+      "Internal error: a scanner command must ask for a positive reply length."
     case .connectionClosed:
-      return "The scanner closed the connection."
+      "The scanner closed the connection."
     }
   }
 }

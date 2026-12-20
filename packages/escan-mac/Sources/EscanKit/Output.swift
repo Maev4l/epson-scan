@@ -102,7 +102,8 @@ public enum OutputWriter {
         at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
       try data.write(to: url, options: .atomic)
     } catch {
-      throw OutputError.notWritable(path: url.path, reason: error.localizedDescription)
+      throw OutputError.notWritable(
+        path: url.path(percentEncoded: false), reason: error.localizedDescription)
     }
   }
 
@@ -185,10 +186,10 @@ public enum OutputNaming {
     formatter.timeZone = .current
     formatter.dateFormat = "yyyyMMdd-HHmmss"
     let base = "scan-\(formatter.string(from: date))"
-    var candidate = folder.appendingPathComponent("\(base).\(format.fileExtension)")
+    var candidate = folder.appending(component: "\(base).\(format.fileExtension)")
     var suffix = 2
     while exists(candidate) {
-      candidate = folder.appendingPathComponent("\(base)-\(suffix).\(format.fileExtension)")
+      candidate = folder.appending(component: "\(base)-\(suffix).\(format.fileExtension)")
       suffix += 1
     }
     return candidate

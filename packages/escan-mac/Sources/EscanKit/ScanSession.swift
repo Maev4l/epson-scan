@@ -96,13 +96,13 @@ public final class ScanSession {
 
   public var statusText: String {
     switch status {
-    case .checking: return "Checking scanner…"
-    case .unreachable: return "Scanner not reachable"
+    case .checking: "Checking scanner…"
+    case .unreachable: "Scanner not reachable"
     case .ready(let device):
       switch activity {
-      case .idle: return "\(device.displayName) — ready"
-      case .previewing: return "\(device.displayName) — busy"
-      case .scanning: return "\(device.displayName) — scanning"
+      case .idle: "\(device.displayName) — ready"
+      case .previewing: "\(device.displayName) — busy"
+      case .scanning: "\(device.displayName) — scanning"
       }
     }
   }
@@ -110,11 +110,11 @@ public final class ScanSession {
   public var overlayText: String? {
     switch activity {
     case .idle:
-      return nil
+      nil
     case .previewing(let phase):
-      return Self.overlay(verb: "Previewing", phase: phase)
+      Self.overlay(verb: "Previewing", phase: phase)
     case .scanning(let phase):
-      return Self.overlay(verb: "Scanning at \(settings.dpi) dpi", phase: phase)
+      Self.overlay(verb: "Scanning at \(settings.dpi) dpi", phase: phase)
     }
   }
 
@@ -233,9 +233,9 @@ public final class ScanSession {
 
   private static func overlay(verb: String, phase: Phase) -> String {
     switch phase {
-    case .starting: return "\(verb)…"
-    case .warmingUp: return "Warming up the lamp…"
-    case .progress(let fraction): return "\(verb)… \(Int((fraction * 100).rounded()))%"
+    case .starting: "\(verb)…"
+    case .warmingUp: "Warming up the lamp…"
+    case .progress(let fraction): "\(verb)… \(Int((fraction * 100).rounded()))%"
     }
   }
 
@@ -317,7 +317,7 @@ public final class ScanSession {
   ) async throws -> URL {
     let url = OutputNaming.nextURL(
       in: settings.saveFolder, format: settings.format, date: date,
-      exists: { FileManager.default.fileExists(atPath: $0.path) })
+      exists: { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
     try OutputWriter.write(
       image, format: settings.format, dpi: parameters.dpi, quality: settings.jpegQuality, to: url)
     return url

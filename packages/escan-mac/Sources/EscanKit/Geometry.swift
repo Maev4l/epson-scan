@@ -6,23 +6,23 @@ public enum PaperSize: String, CaseIterable, Codable, Sendable {
 
   public var label: String {
     switch self {
-    case .a4: return "A4"
-    case .a5: return "A5"
-    case .a6: return "A6"
-    case .letter: return "Letter"
-    case .wholeGlass: return "Whole glass"
-    case .custom: return "Custom"
+    case .a4: "A4"
+    case .a5: "A5"
+    case .a6: "A6"
+    case .letter: "Letter"
+    case .wholeGlass: "Whole glass"
+    case .custom: "Custom"
     }
   }
 
   /// Fixed paper dimensions; nil when the size depends on the device or the user.
   fileprivate var fixedSizeMM: (width: Double, height: Double)? {
     switch self {
-    case .a4: return (210, 297)
-    case .a5: return (148, 210)
-    case .a6: return (105, 148)
-    case .letter: return (215.9, 279.4)
-    case .wholeGlass, .custom: return nil
+    case .a4: (210, 297)
+    case .a5: (148, 210)
+    case .a6: (105, 148)
+    case .letter: (215.9, 279.4)
+    case .wholeGlass, .custom: nil
     }
   }
 }

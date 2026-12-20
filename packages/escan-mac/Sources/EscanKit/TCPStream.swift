@@ -104,8 +104,7 @@ public final class TCPStream: ByteStream {
     operation: @escaping @Sendable () async throws -> T
   ) async throws -> T {
     let timedOut = Mutex(false)
-    let components = timeout.components
-    let seconds = Double(components.seconds) + Double(components.attoseconds) / 1e18
+    let seconds = timeout / .seconds(1)
     let deadline = DispatchWorkItem {
       timedOut.withLock { $0 = true }
       // Fails the pending NW completion, which resumes the operation's continuation.

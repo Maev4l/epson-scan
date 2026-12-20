@@ -21,8 +21,8 @@ public struct ScanSettings: Codable, Equatable, Sendable {
   public var gamma: Double = 2.2
   public var host: String = "EPSONPX710W.local"
   public var timeoutSeconds: Int = 120
-  public var saveFolder: URL = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent("Documents/Scans", isDirectory: true)
+  public var saveFolder: URL = URL.documentsDirectory
+    .appending(component: "Scans", directoryHint: .isDirectory)
 
   public var timeout: Duration { .seconds(timeoutSeconds) }
 

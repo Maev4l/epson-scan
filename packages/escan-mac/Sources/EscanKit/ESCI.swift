@@ -79,19 +79,19 @@ public enum ScanError: Error, Equatable, LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .cancelled:
-      return "The scan was cancelled."
+      "The scan was cancelled."
     case .rejected(let command, let reply):
-      return "The scanner rejected \(command) (reply 0x\(String(reply, radix: 16)))."
+      "The scanner rejected \(command) (reply 0x\(String(reply, radix: 16)))."
     case .implausibleIdentify:
-      return "The device did not answer like an Epson scanner."
+      "The device did not answer like an Epson scanner."
     case .deviceError(let code, let block):
-      return "The scanner reported error 0x\(String(code, radix: 16)) in block \(block)."
+      "The scanner reported error 0x\(String(code, radix: 16)) in block \(block)."
     case .cannotStart:
-      return "The scanner cannot start. Check the lid and that no other job is running."
+      "The scanner cannot start. Check the lid and that no other job is running."
     case .warmUpTimedOut:
-      return "The scanner did not finish warming up."
+      "The scanner did not finish warming up."
     case .implausibleBlocks:
-      return "The device announced a scan size that does not match the requested area."
+      "The device announced a scan size that does not match the requested area."
     }
   }
 }
@@ -116,14 +116,12 @@ public enum ESCI {
   private static let warmUpDeadline = Duration.seconds(180)
   private static let maxStartRetries = 3
 
-  private static func ascii(_ c: Character) -> UInt8 { c.asciiValue! }
-
   private static func le32(_ bytes: ArraySlice<UInt8>) -> Int {
     bytes.reversed().reduce(0) { ($0 << 8) | Int($1) }
   }
 
   public static func identify(_ t: any Transactor) async throws -> Device {
-    let b = try await t.transact([fs, ascii("I")], replyLength: fsILength)
+    let b = try await t.transact([fs, UInt8(ascii: "I")], replyLength: fsILength)
     // The values come from whoever answers on the LAN. Geometry.parameters scales
     // the bed by dpi / opticalDPI, so a tiny opticalDPI or a huge bed would make
     // the size maths overflow or drive terabyte allocations. Bound them to what a
@@ -138,7 +136,7 @@ public enum ESCI {
     // ESC f carries the product id string ("PID 0852") in a fixed slot. A
     // failure only loses the name, so it does not abort identification.
     var product = ""
-    if let f = try? await t.transact([esc, ascii("f")], replyLength: escFLength),
+    if let f = try? await t.transact([esc, UInt8(ascii: "f")], replyLength: escFLength),
       f.count >= escFLength
     {
       product = String(decoding: f[(4 + 26)..<(4 + 42)], as: UTF8.self)
@@ -147,11 +145,11 @@ public enum ESCI {
     return Device(
       product: product,
       commandLevel: String(decoding: b[0..<2], as: UTF8.self),
-      opticalDPI: le32(b[4..<8]),
+      opticalDPI: optical,
       minDPI: le32(b[8..<12]),
       maxDPI: le32(b[12..<16]),
-      flatbedPixels: le32(b[20..<24]),
-      flatbedLines: le32(b[24..<28]))
+      flatbedPixels: pixels,
+      flatbedLines: lines)
   }
 
   /// Lookup table encoding linear sensor values with the given gamma (2.2
@@ -192,7 +190,7 @@ public enum ESCI {
     onEvent: @Sendable (ScanEvent) async -> Void
   ) async throws -> [UInt8] {
     try await uploadGamma(t, p)
-    try await expectAck(t, "FS W", [fs, ascii("W")])
+    try await expectAck(t, "FS W", [fs, UInt8(ascii: "W")])
     try await expectAck(t, "scan parameters", encodeParameters(p))
     // Defence in depth: never let an overflowing product reach the block check.
     let (area, o1) = p.width.multipliedReportingOverflow(by: p.height)
@@ -250,10 +248,11 @@ public enum ESCI {
   private static func uploadGamma(_ t: any Transactor, _ p: ScanParameters) async throws {
     let table = gammaTable(p.gamma)
     // 'M' is the single table used for gray scans.
-    let channels: [Character] = p.color ? ["R", "G", "B"] : ["M"]
+    let channels: [UInt8] =
+      p.color ? [UInt8(ascii: "R"), UInt8(ascii: "G"), UInt8(ascii: "B")] : [UInt8(ascii: "M")]
     for ch in channels {
-      try await expectAck(t, "ESC z", [esc, ascii("z")])
-      try await expectAck(t, "gamma table", [ascii(ch)] + table)
+      try await expectAck(t, "ESC z", [esc, UInt8(ascii: "z")])
+      try await expectAck(t, "gamma table", [ch] + table)
     }
   }
 
@@ -279,7 +278,7 @@ public enum ESCI {
     let deadline = clock.now.advanced(by: warmUpDeadline)
     var announced = false
     for attempt in 0... {
-      let h = try await t.transact([fs, ascii("G")], replyLength: fsGHeaderLength)
+      let h = try await t.transact([fs, UInt8(ascii: "G")], replyLength: fsGHeaderLength)
       if h[1] & statusFatal == 0 {
         let size = le32(h[2..<6])
         let count = le32(h[6..<10])
@@ -312,7 +311,7 @@ public enum ESCI {
     deadline: ContinuousClock.Instant
   ) async throws {
     while true {
-      let s = try await t.transact([fs, ascii("F")], replyLength: 16)
+      let s = try await t.transact([fs, UInt8(ascii: "F")], replyLength: 16)
       if s[0] & statusWarmingUp == 0 { return }
       if clock.now > deadline { throw ScanError.warmUpTimedOut }
       // No CAN here: nothing has been started on the scanner yet. The sleep

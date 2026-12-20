@@ -7,7 +7,7 @@ import AppKit
 enum FolderChooser {
   /// Home-relative form ("~/Pictures") keeps long paths short in narrow layouts.
   static func abbreviated(_ folder: URL) -> String {
-    (folder.path as NSString).abbreviatingWithTildeInPath
+    (folder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
   }
 
   /// Runs the modal open panel; returns nil when the user cancels.

@@ -1,4 +1,3 @@
-import AppKit
 import EscanKit
 import SwiftUI
 
@@ -47,10 +46,10 @@ struct SettingsView: View {
     .onDisappear(perform: commitHost)
   }
 
+  // Pinned to English so the labels match the rest of the app, whose copy is English only.
   static func label(forTimeout seconds: Int) -> String {
-    seconds < 60
-      ? "\(seconds) seconds"
-      : seconds == 60 ? "1 minute" : "\(seconds / 60) minutes"
+    Duration.seconds(seconds).formatted(
+      .units(allowed: [.minutes, .seconds], width: .wide).locale(Locale(identifier: "en_US")))
   }
 
   private func commitHost() {
