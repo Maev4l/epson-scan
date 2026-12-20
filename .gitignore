@@ -5,3 +5,4 @@ packages/escan/bin/
 *.jpeg
 packages/escan-mac/.build/
 packages/escan-mac/.swiftpm/
+packages/escan-mac/build/

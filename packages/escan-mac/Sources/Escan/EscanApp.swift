@@ -34,5 +34,9 @@ struct EscanApp: App {
       MainWindow(session: AppModel.session)
     }
     .windowResizability(.contentMinSize)
+
+    Settings {
+      SettingsView(session: AppModel.session)
+    }
   }
 }

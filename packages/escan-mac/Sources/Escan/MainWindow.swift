@@ -41,16 +41,11 @@ struct MainWindow: View {
   }
 
   private var abbreviatedFolder: String {
-    (session.settings.saveFolder.path as NSString).abbreviatingWithTildeInPath
+    FolderChooser.abbreviated(session.settings.saveFolder)
   }
 
   private func chooseFolder() {
-    let panel = NSOpenPanel()
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = false
-    panel.canCreateDirectories = true
-    panel.directoryURL = session.settings.saveFolder
-    if panel.runModal() == .OK, let url = panel.url {
+    if let url = FolderChooser.choose(startingAt: session.settings.saveFolder) {
       session.settings.saveFolder = url
     }
   }
