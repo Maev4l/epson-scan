@@ -10,7 +10,7 @@ only exposes Epson's proprietary network scan protocol on TCP 1865. Bonjour adve
 - `packages/escan-mac/Sources/EscanKit`: protocol and model library. `Transport` ("IS" packet
   framing on port 1865: greeting, lock/unlock, reply-length), `ESCI` (ESC/I "FS" extended command
   sequence: identify, gamma, FS W, FS G, blocks), `ScannerService`, `ScanSession`,
-  `ScanSettings`, `Geometry`, `Output` (raw rows -> PNG / JPEG / single-page PDF, JPEG embedded
+  `ScanSettings`, `Geometry`, `AreaEditing`, `Output` (raw rows -> PNG / JPEG / single-page PDF, JPEG embedded
   as DCTDecode).
 - `packages/escan-mac/Sources/Escan`: SwiftUI app (main window, preview, settings).
 - Root `Makefile`: `build`, `test`, `lint`, `app` (hand-assembled bundle), `install`, `clean`.
@@ -56,5 +56,11 @@ in the FS W encoder match VueScan's 300 dpi A4 FS W block exactly (covered by a 
   the scanner only through the `ScannerService` protocol, so tests use a scripted fake and need no
   hardware. `NetworkScannerService` opens one connection per operation (the scanner is locked while
   connected), over `NWConnection` with a timeout on every connect/read/write.
+- The Custom scan area has a position (`customXMM`/`customYMM`, mm from the glass's top-left) as well
+  as a size. `ScanArea.rectMM` is the single source for the scanned region, the preview outline and
+  validity (clipped to the bed, nil if invalid). The preview drags/resizes it through
+  `ScanSession.moveArea`/`resizeArea` (pure math in `AreaEditing`, whole-mm snapping, 5 mm minimum
+  side); only Custom is draggable and not while busy. Old saved settings without a position decode
+  to 0,0.
 - `ScanSettings` is persisted as one JSON value; defaults: 300 dpi, color, A4, PDF, gamma 2.2, host
   `EPSONPX710W.local`.

@@ -23,7 +23,8 @@ extension ScanArea {
 
   /// Drags one corner to a point on the glass while the opposite corner stays
   /// fixed. Snapped to whole millimetres, never smaller than `minimumSideMM`,
-  /// never past the glass. Paper sizes and invalid custom areas are unchanged.
+  /// never past the glass. An area already under that size keeps its trailing
+  /// edge and is clamped at 0, so a leading handle cannot leave the glass. Paper sizes and invalid custom areas are unchanged.
   public func resized(
     corner: AreaCorner, to pointMM: CGPoint, bedWidthMM: Double, bedHeightMM: Double
   ) -> ScanArea {
@@ -36,13 +37,13 @@ extension ScanArea {
     var maxY = r.maxY
     switch corner {
     case .topLeading, .bottomLeading:
-      minX = min(max(pointMM.x.rounded(), 0), r.maxX - side)
+      minX = min(max(pointMM.x.rounded(), 0), max(r.maxX - side, 0))
     case .topTrailing, .bottomTrailing:
       maxX = min(max(pointMM.x.rounded(), r.minX + side), bedWidthMM)
     }
     switch corner {
     case .topLeading, .topTrailing:
-      minY = min(max(pointMM.y.rounded(), 0), r.maxY - side)
+      minY = min(max(pointMM.y.rounded(), 0), max(r.maxY - side, 0))
     case .bottomLeading, .bottomTrailing:
       maxY = min(max(pointMM.y.rounded(), r.minY + side), bedHeightMM)
     }

@@ -39,8 +39,14 @@ struct PreviewPane: View {
 
   // The area as it was when the current move started: the pointer translation is
   // relative to the drag start, so applying it to the live area would compound.
-  // Bare State type: the Command Line Tools ship no SwiftUI macro plugin.
-  private let moveStart = State<ScanArea?>(initialValue: nil)
+  // GestureState, unlike State, is reset when the gesture is cancelled or its
+  // view disappears mid-drag (onEnded is not called then), so a stale start can
+  // never leak into the next drag.
+  // Bare type: the Command Line Tools ship no SwiftUI macro plugin.
+  private let moveStart = GestureState<ScanArea?>(initialValue: nil)
+  // Distance from the pointer to the dragged corner at mouse-down, so the corner
+  // follows the pointer by the same offset instead of jumping to it.
+  private let handleGrab = GestureState<CGSize?>(initialValue: nil)
 
   private static let handleDrawn: CGFloat = 8
   private static let handleHit: CGFloat = 14
@@ -111,16 +117,17 @@ struct PreviewPane: View {
       .pointerStyle(moveStart.wrappedValue == nil ? .grabIdle : .grabActive)
       .gesture(
         DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
+          .updating(moveStart) { _, state, _ in
+            if state == nil { state = session.settings.area }
+          }
           .onChanged { value in
             let start = moveStart.wrappedValue ?? session.settings.area
-            moveStart.wrappedValue = start
             session.moveArea(
               from: start,
               by: CGSize(
                 width: value.translation.width * bed.width / size.width,
                 height: value.translation.height * bed.height / size.height))
           }
-          .onEnded { _ in moveStart.wrappedValue = nil }
       )
       .offset(x: frame.minX, y: frame.minY)
   }
@@ -141,13 +148,24 @@ struct PreviewPane: View {
       .contentShape(Rectangle())
       .pointerStyle(.frameResize(position: corner.resizePosition))
       .gesture(
-        DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+        // A click without a drag must not move the corner.
+        DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
+          .updating(handleGrab) { value, state, _ in
+            if state == nil {
+              state = CGSize(
+                width: centre.x - value.startLocation.x, height: centre.y - value.startLocation.y)
+            }
+          }
           .onChanged { value in
+            let grab =
+              handleGrab.wrappedValue
+              ?? CGSize(
+                width: centre.x - value.startLocation.x, height: centre.y - value.startLocation.y)
             session.resizeArea(
               corner: corner,
               to: CGPoint(
-                x: value.location.x * bed.width / size.width,
-                y: value.location.y * bed.height / size.height))
+                x: (value.location.x + grab.width) * bed.width / size.width,
+                y: (value.location.y + grab.height) * bed.height / size.height))
           }
       )
       .position(centre)

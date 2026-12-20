@@ -65,6 +65,16 @@ private func expectArea(
     expectArea(b, x: 0, y: 0, w: 150, h: 150)
   }
 
+  @Test func narrowAreaAtTheEdgeStaysOnTheGlass() {
+    let a = custom(x: 0, y: 0, w: 3, h: 3)
+    for corner in AreaCorner.allCases {
+      let r = a.resized(
+        corner: corner, to: CGPoint(x: -10, y: -10), bedWidthMM: bedW, bedHeightMM: bedH)
+      #expect(r.customXMM >= 0 && r.customYMM >= 0)
+      #expect(r.rectMM(bedWidthMM: bedW, bedHeightMM: bedH) != nil)
+    }
+  }
+
   @Test func editingStartsFromTheClippedArea() {
     let a = custom(x: 150, y: 50, w: 100, h: 100)
       .moved(by: CGSize(width: -10, height: 0), bedWidthMM: bedW, bedHeightMM: bedH)
