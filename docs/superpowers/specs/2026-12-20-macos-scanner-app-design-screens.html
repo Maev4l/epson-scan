@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scanner app — wireframe</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; background: #f4f4f4; color: #222; margin: 0; padding: 24px 32px 64px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .note { font-size: 13px; color: #555; margin: 0 0 24px; padding: 8px 12px; background: #e6e6e6; border: 1px dashed #999; display: inline-block; }
+  h2 { font-size: 15px; margin: 32px 0 4px; }
+  .caption { font-size: 13px; color: #555; margin: 0 0 10px; max-width: 860px; }
+  .win { width: 860px; background: #fff; border: 1px solid #999; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+  .win.small { width: 480px; }
+  .titlebar { height: 28px; background: #ddd; border-bottom: 1px solid #aaa; display: flex; align-items: center; padding: 0 10px; font-size: 12px; position: relative; }
+  .dots span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #aaa; margin-right: 5px; }
+  .titlebar .t { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; color: #333; }
+  .status { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; font-size: 12px; background: #eee; border-bottom: 1px solid #ccc; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #666; margin-right: 6px; }
+  .dot.off { background: #fff; border: 1px solid #666; }
+  .body { display: flex; gap: 12px; padding: 12px; }
+  .preview { flex: 1; height: 380px; background: #e2e2e2; border: 1px solid #bbb; position: relative; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #555; text-align: center; }
+  .glass { position: absolute; inset: 10px; background: #d0d0d0; border: 1px solid #aaa; }
+  .doc { position: absolute; left: 14px; top: 14px; width: 54%; height: 70%; background: #bdbdbd; border: 1px solid #999; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #444; }
+  .area { position: absolute; left: 10px; top: 10px; width: 74%; height: 93%; border: 2px dashed #444; }
+  .area .lbl { position: absolute; right: 4px; bottom: 4px; font-size: 11px; background: #fff; padding: 1px 4px; border: 1px solid #888; }
+  .side { width: 250px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .row label { color: #333; }
+  .sel, .fld { min-width: 120px; padding: 3px 8px; border: 1px solid #999; border-radius: 5px; background: #f6f6f6; font-size: 12px; }
+  .sel::after { content: " ▾"; float: right; }
+  .fld { background: #fff; min-width: 60px; }
+  .slider { width: 120px; height: 4px; background: #bbb; position: relative; border-radius: 2px; }
+  .slider::after { content: ""; position: absolute; top: -5px; left: 70%; width: 12px; height: 12px; border-radius: 50%; background: #777; }
+  .group { border-top: 1px solid #ddd; padding-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .disclosure { color: #333; font-weight: 600; font-size: 12px; }
+  .spacer { flex: 1; }
+  .btns { display: flex; gap: 8px; }
+  .btn { flex: 1; text-align: center; padding: 6px 0; border: 1px solid #888; border-radius: 6px; background: #eee; font-size: 13px; }
+  .btn.primary { background: #777; color: #fff; border-color: #555; }
+  .btn.dis { color: #aaa; border-color: #ccc; background: #f4f4f4; }
+  .dimmed .sel, .dimmed .fld { color: #aaa; border-color: #ccc; }
+  .footer { padding: 6px 12px; font-size: 12px; border-top: 1px solid #ccc; background: #f2f2f2; display: flex; justify-content: space-between; }
+  .link { text-decoration: underline; }
+  .bar { height: 8px; background: #ddd; border: 1px solid #aaa; border-radius: 4px; overflow: hidden; }
+  .bar > div { height: 100%; background: #666; }
+  .overlay { position: absolute; inset: 0; background: rgba(240,240,240,.85); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 13px; }
+  .overlay .bar { width: 260px; }
+  .banner { margin: 0 12px; margin-top: 12px; padding: 8px 12px; border: 1px solid #999; background: #eaeaea; font-size: 13px; display: flex; justify-content: space-between; }
+  .settings { padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+  .settings .row .fld { min-width: 200px; }
+</style>
+</head>
+<body>
+<h1>Scanner app — screens</h1>
+<p class="note">Low-fidelity wireframe: layout only. Greys are placeholders, not a look.</p>
+
+<!-- 1. Ready, no preview yet -->
+<h2>1. Ready, no preview yet</h2>
+<p class="caption">On launch the app connects to the scanner on its own. The settings start at the last ones used (or the CLI's defaults on first launch: 300 dpi, Color, A4, PDF).</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Scan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — ready</span><span>EPSONPX710W.local</span></div>
+  <div class="body">
+    <div class="preview">No preview yet.<br>Place the document face down in the top-left corner, then click Preview.</div>
+    <div class="side">
+      <div class="row"><label>Resolution</label><span class="sel">300 dpi</span></div>
+      <div class="row"><label>Mode</label><span class="sel">Color</span></div>
+      <div class="row"><label>Area</label><span class="sel">A4</span></div>
+      <div class="row"><label>Format</label><span class="sel">PDF</span></div>
+      <div class="row"><label>JPEG quality</label><span class="slider"></span><span>85</span></div>
+      <div class="group">
+        <div class="disclosure">▸ Advanced</div>
+      </div>
+      <div class="spacer"></div>
+      <div class="btns"><span class="btn">Preview</span><span class="btn primary">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Documents/Scans</span><span class="link">Change…</span></div>
+</div>
+
+<!-- 2. Preview running, lamp warming up -->
+<h2>2. Preview running (lamp warming up)</h2>
+<p class="caption">The preview is a whole-glass pass at 75 dpi. While it runs, the settings and both buttons are disabled; Cancel stops the scanner.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Scan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — busy</span><span>EPSONPX710W.local</span></div>
+  <div class="body dimmed">
+    <div class="preview">
+      <div class="overlay">Warming up the lamp…<div class="bar"><div style="width:0%"></div></div><span class="btn" style="flex:none;padding:4px 16px">Cancel</span></div>
+    </div>
+    <div class="side">
+      <div class="row"><label>Resolution</label><span class="sel">300 dpi</span></div>
+      <div class="row"><label>Mode</label><span class="sel">Color</span></div>
+      <div class="row"><label>Area</label><span class="sel">A4</span></div>
+      <div class="row"><label>Format</label><span class="sel">PDF</span></div>
+      <div class="row"><label>JPEG quality</label><span class="slider"></span><span>85</span></div>
+      <div class="group"><div class="disclosure">▸ Advanced</div></div>
+      <div class="spacer"></div>
+      <div class="btns"><span class="btn dis">Preview</span><span class="btn dis">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Documents/Scans</span><span class="link">Change…</span></div>
+</div>
+
+<!-- 3. Preview shown -->
+<h2>3. Preview shown, chosen area outlined</h2>
+<p class="caption">The whole glass is shown; the dashed box is the area the Scan button will capture. Changing Area moves the box at once, without a new preview. Advanced is open here.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Scan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — ready</span><span>EPSONPX710W.local</span></div>
+  <div class="body">
+    <div class="preview">
+      <div class="glass"><div class="doc">invoice-2026.pdf<br>(preview image)</div></div>
+      <div class="area"><span class="lbl">A4 · 210 × 297 mm</span></div>
+    </div>
+    <div class="side">
+      <div class="row"><label>Resolution</label><span class="sel">300 dpi</span></div>
+      <div class="row"><label>Mode</label><span class="sel">Color</span></div>
+      <div class="row"><label>Area</label><span class="sel">A4</span></div>
+      <div class="row"><label>Format</label><span class="sel">PDF</span></div>
+      <div class="row"><label>JPEG quality</label><span class="slider"></span><span>85</span></div>
+      <div class="group">
+        <div class="disclosure">▾ Advanced</div>
+        <div class="row"><label>Gamma</label><span class="fld">2.2</span></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="btns"><span class="btn">Preview</span><span class="btn primary">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Documents/Scans</span><span class="link">Change…</span></div>
+</div>
+
+<!-- 4. Custom area -->
+<h2>4. Custom area</h2>
+<p class="caption">Area menu: A4, A5, A6, Letter, Whole glass, Custom. Custom shows width and height in mm, still from the top-left corner; the box follows the numbers.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Scan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — ready</span><span>EPSONPX710W.local</span></div>
+  <div class="body">
+    <div class="preview">
+      <div class="glass"><div class="doc" style="width:30%;height:22%">business card</div></div>
+      <div class="area" style="width:31%;height:23%"><span class="lbl">85 × 55 mm</span></div>
+    </div>
+    <div class="side">
+      <div class="row"><label>Resolution</label><span class="sel">600 dpi</span></div>
+      <div class="row"><label>Mode</label><span class="sel">Color</span></div>
+      <div class="row"><label>Area</label><span class="sel">Custom</span></div>
+      <div class="row"><label>Width (mm)</label><span class="fld">85</span></div>
+      <div class="row"><label>Height (mm)</label><span class="fld">55</span></div>
+      <div class="row"><label>Format</label><span class="sel">PNG</span></div>
+      <div class="group"><div class="disclosure">▸ Advanced</div></div>
+      <div class="spacer"></div>
+      <div class="btns"><span class="btn">Preview</span><span class="btn primary">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Documents/Scans</span><span class="link">Change…</span></div>
+</div>
+
+<!-- 5. Scanning -->
+<h2>5. Scanning</h2>
+<p class="caption">Progress replaces the preview overlay; Cancel sends the stop to the scanner at the next block and nothing is saved.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Scan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — scanning</span><span>EPSONPX710W.local</span></div>
+  <div class="body dimmed">
+    <div class="preview">
+      <div class="glass"><div class="doc">invoice-2026.pdf<br>(preview image)</div></div>
+      <div class="area"></div>
+      <div class="overlay">Scanning at 300 dpi… 40%<div class="bar"><div style="width:40%"></div></div><span class="btn" style="flex:none;padding:4px 16px">Cancel</span></div>
+    </div>
+    <div class="side">
+      <div class="row"><label>Resolution</label><span class="sel">300 dpi</span></div>
+      <div class="row"><label>Mode</label><span class="sel">Color</span></div>
+      <div class="row"><label>Area</label><span class="sel">A4</span></div>
+      <div class="row"><label>Format</label><span class="sel">PDF</span></div>
+      <div class="row"><label>JPEG quality</label><span class="slider"></span><span>85</span></div>
+      <div class="group"><div class="disclosure">▸ Advanced</div></div>
+      <div class="spacer"></div>
+      <div class="btns"><span class="btn dis">Preview</span><span class="btn dis">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Documents/Scans</span><span class="link">Change…</span></div>
+</div>
+
+<!-- 6. Saved -->
+<h2>6. Saved</h2>
+<p class="caption">The file is written straight to the folder as scan-&lt;date&gt;-&lt;time&gt;.&lt;ext&gt;. A banner names it and offers Show in Finder; the preview stays, ready for the next page.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Scan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — ready</span><span>EPSONPX710W.local</span></div>
+  <div class="banner"><span>Saved scan-20261220-143502.pdf</span><span class="link">Show in Finder</span></div>
+  <div class="body">
+    <div class="preview">
+      <div class="glass"><div class="doc">invoice-2026.pdf<br>(preview image)</div></div>
+      <div class="area"><span class="lbl">A4 · 210 × 297 mm</span></div>
+    </div>
+    <div class="side">
+      <div class="row"><label>Resolution</label><span class="sel">300 dpi</span></div>
+      <div class="row"><label>Mode</label><span class="sel">Color</span></div>
+      <div class="row"><label>Area</label><span class="sel">A4</span></div>
+      <div class="row"><label>Format</label><span class="sel">PDF</span></div>
+      <div class="row"><label>JPEG quality</label><span class="slider"></span><span>85</span></div>
+      <div class="group"><div class="disclosure">▸ Advanced</div></div>
+      <div class="spacer"></div>
+      <div class="btns"><span class="btn">Preview</span><span class="btn primary">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Documents/Scans</span><span class="link">Change…</span></div>
+</div>
+
+<!-- 7. Scanner not reachable -->
+<h2>7. Scanner not reachable</h2>
+<p class="caption">Shown when the connection fails (printer off, wrong network, wrong host). Preview and Scan are disabled until Retry succeeds.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Scan</div></div>
+  <div class="status"><span><span class="dot off"></span>Scanner not reachable</span><span class="link">Retry</span></div>
+  <div class="body">
+    <div class="preview">Can't reach EPSONPX710W.local on port 1865.<br>Check that the printer is on and on the same Wi-Fi,<br>or set its IP address in Settings.<br><br><span class="btn" style="flex:none;padding:4px 16px">Retry</span>&nbsp;&nbsp;<span class="btn" style="flex:none;padding:4px 16px">Open Settings…</span></div>
+    <div class="side">
+      <div class="row"><label>Resolution</label><span class="sel">300 dpi</span></div>
+      <div class="row"><label>Mode</label><span class="sel">Color</span></div>
+      <div class="row"><label>Area</label><span class="sel">A4</span></div>
+      <div class="row"><label>Format</label><span class="sel">PDF</span></div>
+      <div class="row"><label>JPEG quality</label><span class="slider"></span><span>85</span></div>
+      <div class="group"><div class="disclosure">▸ Advanced</div></div>
+      <div class="spacer"></div>
+      <div class="btns"><span class="btn dis">Preview</span><span class="btn dis">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Documents/Scans</span><span class="link">Change…</span></div>
+</div>
+
+<!-- 8. Scan failed -->
+<h2>8. Scan failed or cancelled</h2>
+<p class="caption">An error during a preview or scan (or a Cancel) shows a banner; nothing is saved and the previous preview, if any, stays.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Scan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — ready</span><span>EPSONPX710W.local</span></div>
+  <div class="banner"><span>Scan failed: the scanner reported a fatal error. Nothing was saved.</span><span class="link">Dismiss</span></div>
+  <div class="body">
+    <div class="preview">
+      <div class="glass"><div class="doc">invoice-2026.pdf<br>(preview image)</div></div>
+      <div class="area"><span class="lbl">A4 · 210 × 297 mm</span></div>
+    </div>
+    <div class="side">
+      <div class="row"><label>Resolution</label><span class="sel">300 dpi</span></div>
+      <div class="row"><label>Mode</label><span class="sel">Color</span></div>
+      <div class="row"><label>Area</label><span class="sel">A4</span></div>
+      <div class="row"><label>Format</label><span class="sel">PDF</span></div>
+      <div class="row"><label>JPEG quality</label><span class="slider"></span><span>85</span></div>
+      <div class="group"><div class="disclosure">▸ Advanced</div></div>
+      <div class="spacer"></div>
+      <div class="btns"><span class="btn">Preview</span><span class="btn primary">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Documents/Scans</span><span class="link">Change…</span></div>
+</div>
+
+<!-- 9. Settings window -->
+<h2>9. Settings window (⌘,)</h2>
+<p class="caption">Rarely changed values that used to be --host, --timeout and the output folder.</p>
+<div class="win small">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Settings</div></div>
+  <div class="settings">
+    <div class="row"><label>Scanner host or IP</label><span class="fld">EPSONPX710W.local</span></div>
+    <div class="row"><label>Network timeout</label><span class="sel">2 minutes</span></div>
+    <div class="row"><label>Save scans to</label><span class="fld">~/Documents/Scans &nbsp;<span class="link">Choose…</span></span></div>
+  </div>
+</div>
+
+</body>
+</html>
