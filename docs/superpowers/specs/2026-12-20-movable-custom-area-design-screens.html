@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Movable Custom area — wireframe</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; background: #f4f4f4; color: #222; margin: 0; padding: 24px 32px 64px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .note { font-size: 13px; color: #555; margin: 0 0 24px; padding: 8px 12px; background: #e6e6e6; border: 1px dashed #999; display: inline-block; }
+  h2 { font-size: 15px; margin: 32px 0 4px; }
+  .caption { font-size: 13px; color: #555; margin: 0 0 10px; max-width: 860px; }
+  .win { width: 860px; background: #fff; border: 1px solid #999; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+  .titlebar { height: 28px; background: #ddd; border-bottom: 1px solid #aaa; display: flex; align-items: center; padding: 0 10px; font-size: 12px; position: relative; }
+  .dots span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #aaa; margin-right: 5px; }
+  .titlebar .t { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; color: #333; }
+  .status { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; font-size: 12px; background: #eee; border-bottom: 1px solid #ccc; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #666; margin-right: 6px; }
+  .body { display: flex; gap: 12px; padding: 12px; }
+  .preview { flex: 1; height: 380px; background: #e2e2e2; border: 1px solid #bbb; position: relative; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #555; text-align: center; }
+  /* Glass drawn at its real aspect ratio: 215.9 x 297.2 mm at 1.211 px/mm. */
+  .glass { position: relative; width: 261px; height: 360px; background: #cfcfcf; border: 1px solid #aaa; overflow: hidden; }
+  .photo { position: absolute; background: repeating-linear-gradient(135deg, #8a8a8a 0 6px, #9a9a9a 6px 12px); border: 1px solid #666; }
+  .page { position: absolute; background: repeating-linear-gradient(180deg, #f2f2f2 0 7px, #c9c9c9 7px 8px); border: 1px solid #999; }
+  /* The area: everything outside it is dimmed; a light line with a dark halo reads on light and dark images. */
+  .area { position: absolute; box-sizing: border-box; border: 2px solid #fff; outline: 1px solid #111; box-shadow: 0 0 0 1px #111 inset, 0 0 0 9999px rgba(0,0,0,.45); }
+  .area .lbl { position: absolute; right: 4px; bottom: 4px; font-size: 11px; background: #fff; padding: 1px 4px; border: 1px solid #888; white-space: nowrap; }
+  .h { position: absolute; width: 9px; height: 9px; background: #fff; border: 1px solid #111; }
+  .h.tl { left: -6px; top: -6px; } .h.tr { right: -6px; top: -6px; } .h.bl { left: -6px; bottom: -6px; } .h.br { right: -6px; bottom: -6px; }
+  .h.active { background: #555; }
+  .ghost { position: absolute; box-sizing: border-box; border: 1px dashed #fff; }
+  .cursor { position: absolute; font-size: 16px; color: #111; text-shadow: 0 0 2px #fff; }
+  .side { width: 250px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .sel, .fld { min-width: 120px; padding: 3px 8px; border: 1px solid #999; border-radius: 5px; background: #f6f6f6; font-size: 12px; }
+  .sel::after { content: " ▾"; float: right; }
+  .fld { background: #fff; min-width: 60px; text-align: right; }
+  .fld.live { background: #e4e4e4; border-color: #555; font-weight: 600; }
+  .new { outline: 2px dashed #777; outline-offset: 2px; }
+  .hr { border-top: 1px solid #ccc; margin: 4px 0; }
+  .btns { margin-top: auto; display: flex; gap: 8px; }
+  .btn { flex: 1; text-align: center; padding: 6px; border: 1px solid #999; border-radius: 6px; background: #f2f2f2; font-size: 13px; }
+  .btn.primary { background: #555; color: #fff; border-color: #444; }
+  .footer { display: flex; justify-content: space-between; padding: 6px 12px; font-size: 12px; border-top: 1px solid #ccc; color: #444; }
+  .ann { font-size: 12px; color: #444; margin: 8px 0 0; max-width: 860px; }
+  .ann li { margin: 2px 0; }
+</style>
+</head>
+<body>
+<h1>Escan — movable Custom area</h1>
+<p class="note">Wireframe only: greys show layout and contrast, not the final look. In the app the area line uses the system accent colour.</p>
+
+<!-- ============ State 1 ============ -->
+<h2>1. Custom chosen, no preview yet</h2>
+<p class="caption">Four fields under Area: X, Y, Width, Height (mm). X and Y are new (outlined). Without a preview there is nothing to drag on, so the fields are the only way to place the area.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Escan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — ready</span></div>
+  <div class="body">
+    <div class="preview">No preview yet. Place the document face down on the glass, then click Preview.</div>
+    <div class="side">
+      <div class="row"><span>Resolution</span><span class="sel">300 dpi</span></div>
+      <div class="row"><span>Mode</span><span class="sel">Color</span></div>
+      <div class="row"><span>Area</span><span class="sel">Custom</span></div>
+      <div class="row new"><span>X (mm)</span><span class="fld">0</span></div>
+      <div class="row new"><span>Y (mm)</span><span class="fld">0</span></div>
+      <div class="row"><span>Width (mm)</span><span class="fld">100</span></div>
+      <div class="row"><span>Height (mm)</span><span class="fld">100</span></div>
+      <div class="row"><span>Format</span><span class="sel">PDF</span></div>
+      <div class="row"><span>JPEG quality</span><span>— 85</span></div>
+      <div class="hr"></div>
+      <div>▸ Advanced</div>
+      <div class="btns"><span class="btn">Preview</span><span class="btn primary">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Pictures/Scans</span><span>Change…</span></div>
+</div>
+
+<!-- ============ State 2 ============ -->
+<h2>2. After a preview, fixed paper size (A4)</h2>
+<p class="caption">Paper sizes stay fixed at the top-left: no handles, nothing to drag. The new outline applies here too: the glass outside the area is dimmed, and the line is light with a dark halo so it shows on any image.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Escan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — ready</span></div>
+  <div class="body">
+    <div class="preview">
+      <div class="glass">
+        <div class="page" style="left:0;top:0;width:254px;height:340px"></div>
+        <div class="area" style="left:0;top:0;width:254px;height:360px"><span class="lbl">A4 · 210 × 297 mm</span></div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="row"><span>Resolution</span><span class="sel">300 dpi</span></div>
+      <div class="row"><span>Mode</span><span class="sel">Color</span></div>
+      <div class="row"><span>Area</span><span class="sel">A4</span></div>
+      <div class="row"><span>Format</span><span class="sel">PDF</span></div>
+      <div class="row"><span>JPEG quality</span><span>— 85</span></div>
+      <div class="hr"></div>
+      <div>▸ Advanced</div>
+      <div class="btns"><span class="btn">Preview</span><span class="btn primary">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Pictures/Scans</span><span>Change…</span></div>
+</div>
+
+<!-- ============ State 3 ============ -->
+<h2>3. After a preview, Custom: ready to move or resize</h2>
+<p class="caption">A photo lies away from the corner. The Custom area has four corner handles. Drag inside the area to move it (pointer: open hand); drag a handle to resize it (pointer: diagonal resize), with the opposite corner staying put.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Escan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — ready</span></div>
+  <div class="body">
+    <div class="preview">
+      <div class="glass">
+        <div class="photo" style="left:61px;top:85px;width:123px;height:92px"></div>
+        <div class="area" style="left:48px;top:73px;width:145px;height:109px">
+          <span class="h tl"></span><span class="h tr"></span><span class="h bl"></span><span class="h br"></span>
+          <span class="lbl">120 × 90 mm</span>
+        </div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="row"><span>Resolution</span><span class="sel">600 dpi</span></div>
+      <div class="row"><span>Mode</span><span class="sel">Color</span></div>
+      <div class="row"><span>Area</span><span class="sel">Custom</span></div>
+      <div class="row"><span>X (mm)</span><span class="fld">40</span></div>
+      <div class="row"><span>Y (mm)</span><span class="fld">60</span></div>
+      <div class="row"><span>Width (mm)</span><span class="fld">120</span></div>
+      <div class="row"><span>Height (mm)</span><span class="fld">90</span></div>
+      <div class="row"><span>Format</span><span class="sel">JPEG</span></div>
+      <div class="row"><span>JPEG quality</span><span>— 90</span></div>
+      <div class="hr"></div>
+      <div>▸ Advanced</div>
+      <div class="btns"><span class="btn">Preview</span><span class="btn primary">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Pictures/Scans</span><span>Change…</span></div>
+</div>
+
+<!-- ============ State 4 ============ -->
+<h2>4. Custom: resizing by the bottom-right handle</h2>
+<p class="caption">While dragging, the outline, its label and the Width/Height fields follow at once (shown shaded here). Values snap to whole millimetres. The area cannot leave the glass: at an edge it stops growing or moving.</p>
+<div class="win">
+  <div class="titlebar"><div class="dots"><span></span><span></span><span></span></div><div class="t">Escan</div></div>
+  <div class="status"><span><span class="dot"></span>EPSON PX710W — ready</span></div>
+  <div class="body">
+    <div class="preview">
+      <div class="glass">
+        <div class="photo" style="left:61px;top:85px;width:123px;height:92px"></div>
+        <div class="area" style="left:48px;top:73px;width:182px;height:133px">
+          <span class="h tl"></span><span class="h tr"></span><span class="h bl"></span><span class="h br active"></span>
+          <span class="lbl">150 × 110 mm</span>
+        </div>
+        <span class="cursor" style="left:224px;top:198px">⤡</span>
+      </div>
+    </div>
+    <div class="side">
+      <div class="row"><span>Resolution</span><span class="sel">600 dpi</span></div>
+      <div class="row"><span>Mode</span><span class="sel">Color</span></div>
+      <div class="row"><span>Area</span><span class="sel">Custom</span></div>
+      <div class="row"><span>X (mm)</span><span class="fld">40</span></div>
+      <div class="row"><span>Y (mm)</span><span class="fld">60</span></div>
+      <div class="row"><span>Width (mm)</span><span class="fld live">150</span></div>
+      <div class="row"><span>Height (mm)</span><span class="fld live">110</span></div>
+      <div class="row"><span>Format</span><span class="sel">JPEG</span></div>
+      <div class="row"><span>JPEG quality</span><span>— 90</span></div>
+      <div class="hr"></div>
+      <div>▸ Advanced</div>
+      <div class="btns"><span class="btn">Preview</span><span class="btn primary">Scan</span></div>
+    </div>
+  </div>
+  <div class="footer"><span>Save to: ~/Pictures/Scans</span><span>Change…</span></div>
+</div>
+
+<ul class="ann">
+  <li>During a preview or a scan, the busy overlay covers the preview and the fields are greyed out, as today: nothing can be dragged.</li>
+  <li>Placeholder: with Custom chosen it reads "Place the document face down on the glass, then click Preview."; with a paper size it keeps "…in the top-left corner…".</li>
+</ul>
+</body>
+</html>
