@@ -20,6 +20,11 @@ make install    # copies Escan.app into /Applications
 The app is signed ad hoc by default; set `SIGN_IDENTITY` to a real identity to keep the
 local-network permission across rebuilds.
 
+An ad hoc rebuild changes the app's signature, so macOS may ask for Local Network
+permission again, or silently refuse the scanner. To allow the app again, open System
+Settings › Privacy & Security › Local Network, switch Escan on (remove it and relaunch
+the app if it is missing), then press Retry in the app.
+
 ## Usage
 
 Open Escan.app, run a preview, pick the area, resolution, mode and output folder, then

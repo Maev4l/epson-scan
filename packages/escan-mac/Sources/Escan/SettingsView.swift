@@ -38,6 +38,8 @@ struct SettingsView: View {
         }
       }
     }
+    // Every setting is locked during a preview or scan, like the side panel.
+    .disabled(session.isBusy)
     .formStyle(.grouped)
     .frame(width: 460)
     .fixedSize(horizontal: false, vertical: true)

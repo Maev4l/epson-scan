@@ -57,7 +57,7 @@ public actor ScannerConnection: Transactor {
   private static let headerLength = 12
   // A corrupt length must not make us allocate gigabytes; the largest real
   // reply is one scan block, far below this bound.
-  private static let maxPacketSize = 64 << 20
+  static let maxPacketSize = 64 << 20
   private static let magic: [UInt8] = [0x49, 0x53]  // "IS"
 
   // 0x2000 carries a raw ESC/I command; lock and unlock reserve the scanner so
@@ -68,8 +68,9 @@ public actor ScannerConnection: Transactor {
   private static let ack: UInt8 = 0x06
 
   private let stream: any ByteStream
-  // Reply bytes that arrived beyond what the last transact asked for, so an
-  // over-delivering scanner does not lose data.
+  // Bytes of a packet beyond what the current exchange asked for. The next
+  // exchange consumes them first; dropping them would desynchronise the stream.
+  // Bounded by maxPacketSize because every packet is.
   private var pending: [UInt8] = []
 
   /// Wraps a stream without the greeting/lock handshake.
@@ -111,23 +112,34 @@ public actor ScannerConnection: Transactor {
   /// without stating the reply size, hence the positive-length requirement.
   public func transact(_ payload: [UInt8], replyLength: Int) async throws -> [UInt8] {
     guard replyLength > 0 else { throw TransportError.invalidReplyLength }
+    // reserveCapacity below runs before any byte arrives; without this bound a
+    // caller fed by a hostile reply could request gigabytes (or overflow the u32).
+    guard replyLength <= Self.maxPacketSize else {
+      throw TransportError.packetTooLarge(replyLength)
+    }
+    // Checked before the write: after Cancel, a command such as FS G would still
+    // reach the scanner and start a scan, but the CancellationError would escape
+    // outside the block loop, so no CAN would be sent before the unlock.
+    try Task.checkCancellation()
     try await writePacket(command: Self.cmdData, payload: payload, replyLength: replyLength)
 
     var out: [UInt8] = []
     out.reserveCapacity(replyLength)
-    let fromPending = min(pending.count, replyLength)
-    out += pending.prefix(fromPending)
-    pending.removeFirst(fromPending)
+
+    // Surplus from the previous exchange comes first.
+    let carried = min(pending.count, replyLength)
+    out += pending[..<carried]
+    pending.removeFirst(carried)
 
     // A large reply is not guaranteed to fit in one packet.
     while out.count < replyLength {
-      var packet = try await readPacket()
-      let need = replyLength - out.count
-      if packet.count > need {
-        pending += packet[need...]
-        packet.removeSubrange(need...)
-      }
-      out += packet
+      // A stalled or hostile peer can trickle packets forever; this is the only
+      // point where Cancel and quit can break out of the exchange.
+      try Task.checkCancellation()
+      let packet = try await readPacket(allowEmpty: false)
+      let needed = replyLength - out.count
+      out += packet.prefix(needed)
+      if packet.count > needed { pending = Array(packet[needed...]) }
     }
     return out
   }
@@ -157,12 +169,17 @@ public actor ScannerConnection: Transactor {
     try await stream.send(packet)
   }
 
-  private func readPacket() async throws -> [UInt8] {
+  /// An empty payload is legal only for the greeting; as part of a reply it
+  /// would make no progress, so a peer sending them could hold the loop forever.
+  private func readPacket(allowEmpty: Bool = true) async throws -> [UInt8] {
     let header = try await stream.receive(exactly: Self.headerLength)
     guard Array(header[0..<2]) == Self.magic else { throw TransportError.badHeader(header) }
     let size = header[6..<10].reduce(0) { ($0 << 8) | Int($1) }
     guard size <= Self.maxPacketSize else { throw TransportError.packetTooLarge(size) }
-    if size == 0 { return [] }
+    if size == 0 {
+      guard allowEmpty else { throw TransportError.badHeader(header) }
+      return []
+    }
     return try await stream.receive(exactly: size)
   }
 

@@ -15,6 +15,8 @@ final class FakeScanner: Transactor {
     var trailingByte: UInt8 = 0
     var trailingBlock = 0
     var onBlock: (@Sendable (Int) -> Void)?
+    var interruptBlock: Int?
+    var fsGGeometry: (size: Int, count: Int, last: Int)?
   }
   private let state = Mutex(State())
   private let blocks: [[UInt8]]
@@ -37,6 +39,17 @@ final class FakeScanner: Transactor {
     }
   }
 
+  /// Makes FS G announce this geometry instead of the one of the served blocks.
+  func announceGeometry(size: Int, count: Int, last: Int) {
+    state.withLock { $0.fsGGeometry = (size, count, last) }
+  }
+
+  /// Makes the request for block number `block` (1-based) fail with a cancellation,
+  /// as the real transport does when cancelled mid-reply.
+  func interruptBlock(_ block: Int) {
+    state.withLock { $0.interruptBlock = block }
+  }
+
   /// Runs `hook` with the 1-based block number each time a block is served.
   func onBlockServed(_ hook: @escaping @Sendable (Int) -> Void) {
     state.withLock { $0.onBlock = hook }
@@ -44,6 +57,10 @@ final class FakeScanner: Transactor {
 
   func transact(_ payload: [UInt8], replyLength: Int) async throws -> [UInt8] {
     let fs: UInt8 = 0x1c
+    let interrupted = state.withLock { s in
+      (payload.isEmpty || payload == [0x06]) && s.interruptBlock == s.nextBlock + 1
+    }
+    if interrupted { throw CancellationError() }
     let reply: [UInt8] = state.withLock { s in
       s.sent.append(payload)
       switch payload {
@@ -58,9 +75,15 @@ final class FakeScanner: Transactor {
         func put(_ v: Int, at i: Int) {
           for k in 0..<4 { h[i + k] = UInt8((v >> (8 * k)) & 0xff) }
         }
-        put(blocks[0].count, at: 2)
-        put(blocks.count - 1, at: 6)
-        put(blocks[blocks.count - 1].count, at: 10)
+        if let g = s.fsGGeometry {
+          put(g.size, at: 2)
+          put(g.count, at: 6)
+          put(g.last, at: 10)
+        } else {
+          put(blocks[0].count, at: 2)
+          put(blocks.count - 1, at: 6)
+          put(blocks[blocks.count - 1].count, at: 10)
+        }
         return h
       case [fs, UInt8(ascii: "F")]:
         s.fsFCalls += 1

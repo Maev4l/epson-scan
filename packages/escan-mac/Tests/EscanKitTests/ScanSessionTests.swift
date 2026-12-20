@@ -279,6 +279,39 @@ private func fixedNow() -> Date {
     #expect(!h.session.canStart)
   }
 
+  @Test func settingsChangeDuringScanDefersTheRecheck() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.fake.script(events: [], suspendAfterEvents: true)
+    h.session.scan()
+    await eventually("suspended", { h.fake.isSuspended })
+    let checks = h.fake.identifyHosts.count
+    h.session.settings.host = "192.168.1.35"
+    h.session.settings.timeoutSeconds = 30
+    try? await Task.sleep(for: .milliseconds(50))
+    // The scanner is locked by this very scan: a second connection would be refused.
+    #expect(h.fake.identifyHosts.count == checks)
+    #expect(h.session.statusText.hasSuffix("scanning"))
+    h.fake.release()
+    await settled(h)
+    await eventually("deferred check", { h.fake.identifyHosts.last == "192.168.1.35" })
+    await eventually("ready", { h.session.status == .ready(bed) })
+  }
+
+  @Test func overlappingChecksNeverRunConcurrently() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.fake.delayIdentify(by: .milliseconds(40))
+    h.session.settings.timeoutSeconds = 30
+    h.session.settings.timeoutSeconds = 60
+    h.session.settings.host = "10.0.0.7"
+    await eventually("last check", { h.fake.identifyHosts.last == "10.0.0.7" })
+    await eventually("ready", { h.session.status == .ready(bed) })
+    #expect(h.fake.maxConcurrentIdentifies == 1)
+  }
+
   @Test func outlineFollowsAreaWithoutNewPreview() async {
     let h = Harness()
     defer { h.cleanUp() }

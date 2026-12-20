@@ -52,3 +52,9 @@ in the FS W encoder match VueScan's 300 dpi A4 FS W block exactly (covered by a 
 - Single-model tool: resolutions are hard-coded (75–2400) instead of parsed from ESC i.
 - Whole image is buffered in memory before encoding (fine up to 600 dpi A4; documented limit).
 - A cancel sends CAN at the next block boundary and stops the scan without saving.
+- `ScanSession` (`@MainActor @Observable`, no SwiftUI) is the model behind the window; it talks to
+  the scanner only through the `ScannerService` protocol, so tests use a scripted fake and need no
+  hardware. `NetworkScannerService` opens one connection per operation (the scanner is locked while
+  connected), over `NWConnection` with a timeout on every connect/read/write.
+- `ScanSettings` is persisted as one JSON value; defaults: 300 dpi, color, A4, PDF, gamma 2.2, host
+  `EPSONPX710W.local`.

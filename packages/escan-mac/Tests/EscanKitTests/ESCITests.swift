@@ -35,7 +35,7 @@ private let colorParams = ScanParameters(
   }
 
   @Test func scanSendsCANWhenTaskIsCancelled() async throws {
-    let fake = FakeScanner(blocks: [[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    let fake = FakeScanner(blocks: [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12, 13, 14, 15]])
     // The hook is installed before the scan starts and runs synchronously inside
     // transact on the scanning task, so cancelling "the current task" cannot race
     // with the scan running ahead of the hook.
@@ -48,8 +48,17 @@ private let colorParams = ScanParameters(
     #expect(fake.nextBlock == 1)
   }
 
+  @Test func scanSendsCANWhenCancelledInsideABlockTransfer() async throws {
+    let fake = FakeScanner(blocks: [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12, 13, 14, 15]])
+    fake.interruptBlock(2)
+    await #expect(throws: ScanError.cancelled) {
+      try await ESCI.scan(fake, colorParams, warmUpPollInterval: .zero, onEvent: { _ in })
+    }
+    #expect(fake.cancelSeen)
+  }
+
   @Test func scanStopsWhenDeviceRequestsCancel() async throws {
-    let fake = FakeScanner(blocks: [[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    let fake = FakeScanner(blocks: [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12, 13, 14, 15]])
     fake.failBlock(1, with: 0x10)
     await #expect(throws: ScanError.cancelled) {
       try await ESCI.scan(fake, colorParams, warmUpPollInterval: .zero, onEvent: { _ in })
@@ -59,7 +68,7 @@ private let colorParams = ScanParameters(
   }
 
   @Test func scanReportsFatalBlockError() async throws {
-    let fake = FakeScanner(blocks: [[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    let fake = FakeScanner(blocks: [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12, 13, 14, 15]])
     fake.failBlock(2, with: 0x80)
     await #expect(throws: ScanError.deviceError(code: 0x80, block: 2)) {
       try await ESCI.scan(fake, colorParams, warmUpPollInterval: .zero, onEvent: { _ in })
@@ -67,7 +76,7 @@ private let colorParams = ScanParameters(
   }
 
   @Test func grayScanUploadsOneMonochromeTable() async throws {
-    let fake = FakeScanner(blocks: [[1, 2], [3]])
+    let fake = FakeScanner(blocks: [[1, 2, 3], [4, 5]])
     var p = colorParams
     p.color = false
     _ = try await ESCI.scan(fake, p, warmUpPollInterval: .zero, onEvent: { _ in })
@@ -75,6 +84,41 @@ private let colorParams = ScanParameters(
     #expect(tables.count == 1)
     #expect(tables[0].first == UInt8(ascii: "M"))
     #expect(fake.sent.filter { $0 == [0x1b, UInt8(ascii: "z")] }.count == 1)
+  }
+
+  @Test func scanRejectsHugeBlockCountWithoutAllocating() async throws {
+    let fake = FakeScanner(blocks: [[1, 2, 3, 4, 5, 6]])
+    fake.announceGeometry(size: 6, count: 0xFFFF_FFFF, last: 0)
+    await #expect(throws: ScanError.implausibleBlocks) {
+      try await ESCI.scan(fake, colorParams, warmUpPollInterval: .zero, onEvent: { _ in })
+    }
+  }
+
+  @Test func scanRejectsHugeBlockSize() async throws {
+    let fake = FakeScanner(blocks: [[1, 2, 3, 4, 5, 6]])
+    fake.announceGeometry(size: 0xFFFF_FFF0, count: 1, last: 0)
+    await #expect(throws: ScanError.implausibleBlocks) {
+      try await ESCI.scan(fake, colorParams, warmUpPollInterval: .zero, onEvent: { _ in })
+    }
+  }
+
+  @Test func scanRejectsBlocksSmallerThanOneRow() async throws {
+    // 15 one-byte blocks add up to the 1 x 5 RGB area, but a real scanner never
+    // sends less than a 3-byte row per block: a hostile device could use tiny
+    // blocks to force a huge block count.
+    let fake = FakeScanner(blocks: (1...15).map { [UInt8($0)] })
+    await #expect(throws: ScanError.implausibleBlocks) {
+      try await ESCI.scan(fake, colorParams, warmUpPollInterval: .zero, onEvent: { _ in })
+    }
+    #expect(fake.blockRequests.isEmpty)
+  }
+
+  @Test func scanRejectsGeometryThatDoesNotMatchTheArea() async throws {
+    // 3 + 3 + 3 = 9 bytes announced, the 1 x 5 RGB area needs 15.
+    let fake = FakeScanner(blocks: [[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    await #expect(throws: ScanError.implausibleBlocks) {
+      try await ESCI.scan(fake, colorParams, warmUpPollInterval: .zero, onEvent: { _ in })
+    }
   }
 
   @Test func encodeParametersMatchesVueScan() {
@@ -113,6 +157,18 @@ private let colorParams = ScanParameters(
     }
   }
 
+  @Test func identifyRejectsImplausibleGeometry() async throws {
+    // A spoofed peer reporting 1 dpi and a 0xFFFFFFFF bed would overflow the size maths.
+    for fake in [
+      IdentifyFake(optical: 1, pixels: 0xFFFF_FFFF, lines: 0xFFFF_FFFF),
+      IdentifyFake(optical: 2400, pixels: 0xFFFF_FFFF, lines: 28080),
+      IdentifyFake(optical: 2400, pixels: 20400, lines: 0),
+      IdentifyFake(optical: 100_000, pixels: 20400, lines: 28080),
+    ] {
+      await #expect(throws: ScanError.implausibleIdentify) { try await ESCI.identify(fake) }
+    }
+  }
+
   @Test func displayNameFallbacks() {
     var d = Device(
       product: "", commandLevel: "B8", opticalDPI: 1, minDPI: 1, maxDPI: 1, flatbedPixels: 1,
@@ -125,6 +181,8 @@ private let colorParams = ScanParameters(
 
 private struct IdentifyFake: Transactor {
   let optical: Int
+  var pixels = 20400
+  var lines = 28080
   func transact(_ payload: [UInt8], replyLength: Int) async throws -> [UInt8] {
     if payload == [0x1c, UInt8(ascii: "I")] {
       var b = [UInt8](repeating: 0, count: 0x50)
@@ -133,8 +191,8 @@ private struct IdentifyFake: Transactor {
       b.replaceSubrange(4..<8, with: le32(optical))
       b.replaceSubrange(8..<12, with: le32(50))
       b.replaceSubrange(12..<16, with: le32(4800))
-      b.replaceSubrange(20..<24, with: le32(20400))
-      b.replaceSubrange(24..<28, with: le32(28080))
+      b.replaceSubrange(20..<24, with: le32(pixels))
+      b.replaceSubrange(24..<28, with: le32(lines))
       return b
     }
     var f = [UInt8](repeating: 0, count: 46)

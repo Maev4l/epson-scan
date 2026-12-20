@@ -17,6 +17,9 @@ final class FakeScannerService: ScannerService {
     var suspended = false
     var released = false
     var sawCancellation = false
+    var identifyDelay: Duration = .zero
+    var identifyInFlight = 0
+    var maxIdentifyInFlight = 0
   }
   private let state = Mutex(State())
   let device: Device
@@ -28,6 +31,10 @@ final class FakeScannerService: ScannerService {
   var parameters: [ScanParameters] { state.withLock { $0.parameters } }
   var isSuspended: Bool { state.withLock { $0.suspended } }
   var sawCancellation: Bool { state.withLock { $0.sawCancellation } }
+
+  /// Makes every identify take this long, so overlapping checks can be observed.
+  func delayIdentify(by delay: Duration) { state.withLock { $0.identifyDelay = delay } }
+  var maxConcurrentIdentifies: Int { state.withLock { $0.maxIdentifyInFlight } }
 
   func failIdentify(with error: any Error) { state.withLock { $0.identifyError = error } }
   func clearIdentifyFailure() { state.withLock { $0.identifyError = nil } }
@@ -48,10 +55,14 @@ final class FakeScannerService: ScannerService {
   func release() { state.withLock { $0.released = true } }
 
   func identify(host: String, timeout: Duration) async throws -> Device {
-    let error = state.withLock {
+    let (error, delay) = state.withLock {
       $0.identifyHosts.append(host)
-      return $0.identifyError
+      $0.identifyInFlight += 1
+      $0.maxIdentifyInFlight = max($0.maxIdentifyInFlight, $0.identifyInFlight)
+      return ($0.identifyError, $0.identifyDelay)
     }
+    defer { state.withLock { $0.identifyInFlight -= 1 } }
+    if delay > .zero { try? await Task.sleep(for: delay) }
     if let error { throw error }
     return device
   }

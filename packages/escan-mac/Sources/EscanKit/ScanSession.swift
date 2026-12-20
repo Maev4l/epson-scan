@@ -62,6 +62,8 @@ public final class ScanSession {
   /// Kept across re-checks so the outline and labels do not vanish while checking.
   private var lastDevice: Device?
   private var lockRefused = false
+  /// A check requested while an operation holds the scanner lock; it runs when that ends.
+  @ObservationIgnored private var recheckPending = false
 
   private static let settingsKey = "settings"
   private static let port = ScannerConnection.defaultPort
@@ -150,24 +152,12 @@ public final class ScanSession {
   // MARK: - Actions
 
   /// Checks the scanner against the current host; also the Retry action.
+  /// Checks run one at a time and never while this app holds the scanner lock:
+  /// the scanner admits one client, so a second connection would be refused and
+  /// misreported as "in use by another computer".
   public func connect() async {
-    // Superseded checks are dropped by the generation counter, not by cancelling
-    // connectTask: when startConnect() runs this, connectTask is the current task
-    // and cancelling it would make a failed check look cancelled and hide the error.
-    connectGeneration += 1
-    let generation = connectGeneration
-    status = .checking
-    lockRefused = false
-    let host = settings.host
-    do {
-      let device = try await service.identify(host: host, timeout: settings.timeout)
-      guard generation == connectGeneration else { return }
-      lastDevice = device
-      status = .ready(device)
-    } catch {
-      guard generation == connectGeneration else { return }
-      markUnreachable(error)
-    }
+    startConnect()
+    await connectTask?.value
   }
 
   public func preview() {
@@ -198,8 +188,36 @@ public final class ScanSession {
   // MARK: - Internals
 
   private func startConnect() {
-    connectTask?.cancel()
-    connectTask = Task { await connect() }
+    guard !isBusy else {
+      recheckPending = true
+      return
+    }
+    recheckPending = false
+    // Chained, not cancelled: TCPStream ignores cancellation, so an earlier check
+    // may still hold the scanner lock and must finish (and unlock) first.
+    let previous = connectTask
+    connectTask = Task { [weak self] in
+      await previous?.value
+      await self?.check()
+    }
+  }
+
+  private func check() async {
+    // A newer request supersedes this one; its answer is dropped by the counter.
+    connectGeneration += 1
+    let generation = connectGeneration
+    status = .checking
+    lockRefused = false
+    let host = settings.host
+    do {
+      let device = try await service.identify(host: host, timeout: settings.timeout)
+      guard generation == connectGeneration else { return }
+      lastDevice = device
+      status = .ready(device)
+    } catch {
+      guard generation == connectGeneration else { return }
+      markUnreachable(error)
+    }
   }
 
   private func persist() {
@@ -233,7 +251,11 @@ public final class ScanSession {
   }
 
   private func run(scan isScan: Bool, settings s: ScanSettings) async {
-    defer { activity = .idle }
+    defer {
+      activity = .idle
+      // A host or timeout change arrived while the scanner was locked by this operation.
+      if recheckPending { startConnect() }
+    }
     do {
       let result = try await service.scan(
         host: s.host,

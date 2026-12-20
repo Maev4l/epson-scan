@@ -74,6 +74,7 @@ public enum ScanError: Error, Equatable, LocalizedError {
   case deviceError(code: UInt8, block: Int)
   case cannotStart(status: UInt8)
   case warmUpTimedOut
+  case implausibleBlocks
 
   public var errorDescription: String? {
     switch self {
@@ -89,6 +90,8 @@ public enum ScanError: Error, Equatable, LocalizedError {
       return "The scanner cannot start. Check the lid and that no other job is running."
     case .warmUpTimedOut:
       return "The scanner did not finish warming up."
+    case .implausibleBlocks:
+      return "The device announced a scan size that does not match the requested area."
     }
   }
 }
@@ -121,7 +124,17 @@ public enum ESCI {
 
   public static func identify(_ t: any Transactor) async throws -> Device {
     let b = try await t.transact([fs, ascii("I")], replyLength: fsILength)
-    guard b.count >= fsILength, le32(b[4..<8]) != 0 else { throw ScanError.implausibleIdentify }
+    // The values come from whoever answers on the LAN. Geometry.parameters scales
+    // the bed by dpi / opticalDPI, so a tiny opticalDPI or a huge bed would make
+    // the size maths overflow or drive terabyte allocations. Bound them to what a
+    // real flatbed reports: a bed of at most 40 inches at the optical resolution.
+    guard b.count >= fsILength else { throw ScanError.implausibleIdentify }
+    let optical = le32(b[4..<8])
+    let pixels = le32(b[20..<24])
+    let lines = le32(b[24..<28])
+    guard (300...4800).contains(optical),
+      (1...(optical * 40)).contains(pixels), (1...(optical * 40)).contains(lines)
+    else { throw ScanError.implausibleIdentify }
     // ESC f carries the product id string ("PID 0852") in a fixed slot. A
     // failure only loses the name, so it does not abort identification.
     var product = ""
@@ -181,28 +194,50 @@ public enum ESCI {
     try await uploadGamma(t, p)
     try await expectAck(t, "FS W", [fs, ascii("W")])
     try await expectAck(t, "scan parameters", encodeParameters(p))
-    let blocks = try await start(t, pollInterval: warmUpPollInterval, onEvent: onEvent)
+    // Defence in depth: never let an overflowing product reach the block check.
+    let (area, o1) = p.width.multipliedReportingOverflow(by: p.height)
+    let (expectedBytes, o2) = area.multipliedReportingOverflow(by: p.bytesPerPixel)
+    guard !o1, !o2 else { throw ScanError.implausibleBlocks }
+    let blocks = try await start(
+      t, expectedBytes: expectedBytes, rowBytes: p.width * p.bytesPerPixel,
+      pollInterval: warmUpPollInterval, onEvent: onEvent)
 
     var pixels: [UInt8] = []
     // FS G only returned the block header; the first block must be pulled
     // explicitly with an empty payload, later ones are requested by the ACK.
     var payload: [UInt8] = []
-    for (i, n) in blocks.enumerated() {
-      let b = try await t.transact(payload, replyLength: n + 1)
+    for i in 0..<blocks.total {
+      let n = blocks.size(of: i)
+      let b: [UInt8]
+      do {
+        b = try await t.transact(payload, replyLength: n + 1)
+      } catch is CancellationError {
+        // Cancelled mid-block: the scanner is still pushing data, so it must get
+        // CAN before the caller unlocks and closes the socket.
+        await sendCancel(t)
+        throw ScanError.cancelled
+      }
       let flags = b[n]
       if flags & statusFatal != 0 {
         throw ScanError.deviceError(code: flags, block: i + 1)
       }
       pixels += b[..<n]
-      await onEvent(.progress(done: i + 1, total: blocks.count))
+      await onEvent(.progress(done: i + 1, total: blocks.total))
       if Task.isCancelled || flags & blockCancelRequested != 0 {
         // CAN replaces the ACK: the scanner stops and parks the head.
-        _ = try? await t.transact([can], replyLength: 1)
+        await sendCancel(t)
         throw ScanError.cancelled
       }
       payload = [ack]
     }
     return pixels
+  }
+
+  /// Best-effort CAN. Runs detached because the scanning task is usually already
+  /// cancelled, and the transport would abort the exchange before reading the reply.
+  private static func sendCancel(_ t: any Transactor) async {
+    let cancelByte = can
+    await Task.detached { _ = try? await t.transact([cancelByte], replyLength: 1) }.value
   }
 
   private static func expectAck(_ t: any Transactor, _ what: String, _ payload: [UInt8])
@@ -222,12 +257,24 @@ public enum ESCI {
     }
   }
 
-  /// Issues FS G and returns every block size. The first FS G after idle fails
+  /// Block layout announced by FS G: `count` full blocks of `size` bytes, then
+  /// one shorter block of `last` bytes when `last` is not zero. Kept as three
+  /// numbers rather than a list of sizes so a large count costs no memory.
+  private struct BlockLayout {
+    let size: Int
+    let count: Int
+    let last: Int
+    var total: Int { count + (last > 0 ? 1 : 0) }
+    func size(of index: Int) -> Int { index < count ? size : last }
+  }
+
+  /// Issues FS G and returns the block layout. The first FS G after idle fails
   /// with a fatal status while the lamp warms up; FS F then reports "warming
   /// up" until ready, after which FS G is retried (as seen in VueScan's log).
   private static func start(
-    _ t: any Transactor, pollInterval: Duration, onEvent: @Sendable (ScanEvent) async -> Void
-  ) async throws -> [Int] {
+    _ t: any Transactor, expectedBytes: Int, rowBytes: Int, pollInterval: Duration,
+    onEvent: @Sendable (ScanEvent) async -> Void
+  ) async throws -> BlockLayout {
     let clock = ContinuousClock()
     let deadline = clock.now.advanced(by: warmUpDeadline)
     var announced = false
@@ -237,7 +284,18 @@ public enum ESCI {
         let size = le32(h[2..<6])
         let count = le32(h[6..<10])
         let last = le32(h[10..<14])
-        return [Int](repeating: size, count: count) + (last > 0 ? [last] : [])
+        // The geometry comes from the network: check it against the size the
+        // requested area implies before it drives the read loop. Multiplying
+        // in a wider-than-needed Int cannot overflow (u32 * u32 fits in 64 bits).
+        // A real scanner fills every full block with whole rows, so a block
+        // smaller than one row can only come from a hostile or broken device
+        // trying to force millions of round trips; requiring a whole row caps
+        // the block count at the number of rows.
+        guard size >= rowBytes, size > 0, size <= ScannerConnection.maxPacketSize,
+          last <= ScannerConnection.maxPacketSize,
+          size * count + last == expectedBytes
+        else { throw ScanError.implausibleBlocks }
+        return BlockLayout(size: size, count: count, last: last)
       }
       if attempt >= maxStartRetries { throw ScanError.cannotStart(status: h[1]) }
       if !announced {
