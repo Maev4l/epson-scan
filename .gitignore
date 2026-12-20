@@ -3,3 +3,5 @@ packages/escan/bin/
 *.png
 *.jpg
 *.jpeg
+packages/escan-mac/.build/
+packages/escan-mac/.swiftpm/
