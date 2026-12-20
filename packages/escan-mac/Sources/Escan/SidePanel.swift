@@ -31,6 +31,8 @@ struct SidePanel: View {
           }
         }
         if session.settings.area.paper == .custom {
+          row("X (mm)") { millimetreField("X", $session.settings.area.customXMM) }
+          row("Y (mm)") { millimetreField("Y", $session.settings.area.customYMM) }
           row("Width (mm)") { millimetreField("Width", $session.settings.area.customWidthMM) }
           row("Height (mm)") { millimetreField("Height", $session.settings.area.customHeightMM) }
         }
