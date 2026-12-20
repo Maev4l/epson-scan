@@ -1,26 +1,26 @@
 # epson-scanner
 
-Go CLI (`packages/escan`) that scans from an Epson Stylus Photo PX710W (Artisan 710,
-USB PID 0852) over Wi-Fi. The device has no eSCL/AirScan; it only exposes Epson's
-proprietary network scan protocol on TCP 1865. Bonjour advertises it as `_printer._tcp`
-under `EPSONPX710W.local`.
+macOS app (`packages/escan-mac`, Swift package, no Xcode project) that scans from an Epson
+Stylus Photo PX710W (Artisan 710, USB PID 0852) over Wi-Fi. The device has no eSCL/AirScan; it
+only exposes Epson's proprietary network scan protocol on TCP 1865. Bonjour advertises it as
+`_printer._tcp` under `EPSONPX710W.local`.
 
 ## Layout
 
-- `packages/escan/main.go`, `cmd/`: cobra commands `scan` and `info`; koanf config merge
-  (defaults < `~/.config/escan/config.yaml` < `ESCAN_*` env < flags); zerolog to stderr.
-- `internal/transport`: "IS" packet framing on port 1865 (greeting, lock/unlock, reply-length).
-- `internal/esci`: ESC/I "FS" extended command sequence (identify, gamma, FS W, FS G, blocks).
-- `internal/output`: raw rows -> PNG / JPEG / single-page PDF (JPEG embedded as DCTDecode,
-  hand-written PDF, no PDF dependency).
-- Root `Makefile`: `build`, `test`, `lint`, `install`.
+- `packages/escan-mac/Sources/EscanKit`: protocol and model library. `Transport` ("IS" packet
+  framing on port 1865: greeting, lock/unlock, reply-length), `ESCI` (ESC/I "FS" extended command
+  sequence: identify, gamma, FS W, FS G, blocks), `ScannerService`, `ScanSession`,
+  `ScanSettings`, `Geometry`, `Output` (raw rows -> PNG / JPEG / single-page PDF, JPEG embedded
+  as DCTDecode).
+- `packages/escan-mac/Sources/Escan`: SwiftUI app (main window, preview, settings).
+- Root `Makefile`: `build`, `test`, `lint`, `app` (hand-assembled bundle), `install`, `clean`.
 
 ## How the protocol was established
 
 Recovered from VueScan, which supports this scanner: its log (`~/Pictures/VueScan/vuescan.log`)
 records every ESC/I command and reply byte-for-byte; the network framing was then confirmed by
 probing the device. A full Ghidra decompile of VueScan timed out and was not needed. Byte values
-in `EncodeParams` match VueScan's 300 dpi A4 FS W block exactly (covered by a test).
+in the FS W encoder match VueScan's 300 dpi A4 FS W block exactly (covered by a test).
 
 ### Transport (big-endian)
 
@@ -51,4 +51,4 @@ in `EncodeParams` match VueScan's 300 dpi A4 FS W block exactly (covered by a te
 
 - Single-model tool: resolutions are hard-coded (75–2400) instead of parsed from ESC i.
 - Whole image is buffered in memory before encoding (fine up to 600 dpi A4; documented limit).
-- A cancel (Ctrl-C) sends CAN at the next block boundary and exits with code 130.
+- A cancel sends CAN at the next block boundary and stops the scan without saving.

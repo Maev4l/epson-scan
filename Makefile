@@ -1,4 +1,3 @@
-ESCAN := packages/escan
 MAC := packages/escan-mac
 APP := $(MAC)/build/Escan.app
 # "-" signs ad hoc, enough to run on this Mac; set a real identity to keep
@@ -8,15 +7,12 @@ SIGN_IDENTITY ?= -
 .PHONY: build test lint app install clean
 
 build:
-	cd $(ESCAN) && go build -o bin/escan .
 	swift build --package-path $(MAC)
 
 test:
-	cd $(ESCAN) && go test ./...
 	swift test --package-path $(MAC)
 
 lint:
-	cd $(ESCAN) && golangci-lint run ./...
 	swift format lint --strict --recursive $(MAC)/Sources $(MAC)/Tests
 
 # SwiftPM builds a bare executable; the bundle is assembled by hand so no Xcode project is needed.
@@ -28,11 +24,10 @@ app:
 	cp $(MAC)/Resources/Info.plist $(APP)/Contents/Info.plist
 	codesign --force --sign "$(SIGN_IDENTITY)" $(APP)
 
-# Installs escan into $(go env GOPATH)/bin so it is on the PATH, and Escan.app into /Applications.
+# Installs Escan.app into /Applications.
 install: app
-	cd $(ESCAN) && go install .
 	rm -rf /Applications/Escan.app
 	cp -R $(APP) /Applications/Escan.app
 
 clean:
-	rm -rf $(ESCAN)/bin $(MAC)/build $(MAC)/.build
+	rm -rf $(MAC)/build $(MAC)/.build
