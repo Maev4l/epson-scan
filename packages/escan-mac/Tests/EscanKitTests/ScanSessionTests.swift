@@ -361,4 +361,99 @@ private func fixedNow() -> Date {
     #expect(s.area.customXMM == 0 && s.area.customYMM == 0)
     #expect(s.dpi == 600)
   }
+
+  private func custom(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> ScanArea {
+    ScanArea(paper: .custom, customWidthMM: w, customHeightMM: h, customXMM: x, customYMM: y)
+  }
+
+  @Test func dragMovesAreaAndPersists() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    let start = custom(0, 0, 100, 100)
+    h.session.settings.area = start
+    h.session.moveArea(from: start, by: CGSize(width: 40, height: 60))
+    #expect(h.session.settings.area.customXMM == 40 && h.session.settings.area.customYMM == 60)
+    let reloaded = ScanSession(service: h.fake, defaults: h.defaults, now: fixedNow)
+    #expect(reloaded.settings.area.customXMM == 40 && reloaded.settings.area.customYMM == 60)
+    h.session.resizeArea(corner: .bottomTrailing, to: CGPoint(x: 190, y: 190))
+    #expect(h.session.settings.area.customWidthMM == 150)
+    #expect(h.session.settings.area.customHeightMM == 130)
+  }
+
+  @Test func dragIsRefusedForPaperSizes() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.settings.area = ScanArea(paper: .a4, customWidthMM: 100, customHeightMM: 100)
+    let before = h.session.settings.area
+    #expect(!h.session.canDragArea)
+    h.session.moveArea(from: before, by: CGSize(width: 10, height: 10))
+    #expect(h.session.settings.area == before)
+  }
+
+  @Test func dragIsRefusedWhileBusy() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    let area = custom(10, 10, 100, 100)
+    h.session.settings.area = area
+    #expect(h.session.canDragArea)
+    h.fake.script(events: [], suspendAfterEvents: true)
+    h.session.scan()
+    await eventually("suspended", { h.fake.isSuspended })
+    #expect(!h.session.canDragArea)
+    h.session.moveArea(from: area, by: CGSize(width: 20, height: 20))
+    h.session.resizeArea(corner: .bottomTrailing, to: CGPoint(x: 150, y: 150))
+    #expect(h.session.settings.area == area)
+    h.session.cancel()
+    await settled(h)
+  }
+
+  @Test func dragIsRefusedWithoutKnownDevice() {
+    let h = Harness()
+    defer { h.cleanUp() }
+    h.session.settings.area = custom(0, 0, 100, 100)
+    #expect(!h.session.canDragArea)
+    #expect(h.session.bedSizeMM == nil)
+  }
+
+  @Test func outlineFollowsTypedPosition() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.preview()
+    await settled(h)
+    let scans = h.fake.parameters.count
+    h.session.settings.area = custom(40, 60, 120, 90)
+    let o = h.session.outline
+    #expect(abs((o?.minX ?? 0) - 40 / bed.widthMM) < 1e-9)
+    #expect(abs((o?.minY ?? 0) - 60 / bed.heightMM) < 1e-9)
+    #expect(h.session.areaLabel == "120 × 90 mm")
+    #expect(h.fake.parameters.count == scans)
+  }
+
+  @Test func offGlassAreaDisablesStart() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.settings.area = custom(300, 0, 100, 100)
+    #expect(!h.session.canStart)
+    h.session.settings.area = custom(40, 0, 100, 100)
+    #expect(h.session.canStart)
+  }
+
+  @Test func placeholderMentionsCornerOnlyForPaperSizes() {
+    let h = Harness()
+    defer { h.cleanUp() }
+    h.session.settings.area = custom(0, 0, 100, 100)
+    #expect(
+      h.session.placeholderText
+        == "No preview yet. Place the document face down on the glass, then click Preview.")
+    h.session.settings.area = ScanArea(paper: .a4, customWidthMM: 100, customHeightMM: 100)
+    #expect(
+      h.session.placeholderText
+        == "No preview yet. Place the document face down in the top-left corner, then click Preview."
+    )
+  }
 }

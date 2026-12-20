@@ -149,6 +149,24 @@ public final class ScanSession {
     }
   }
 
+  /// Glass size of the last identified scanner; nil until one answered.
+  public var bedSizeMM: CGSize? {
+    lastDevice.map { CGSize(width: $0.widthMM, height: $0.heightMM) }
+  }
+
+  /// Only the Custom area is draggable, and not while an operation runs: the running
+  /// scan was started with a snapshot, so a late edit would silently not apply to it.
+  public var canDragArea: Bool {
+    settings.area.paper == .custom && lastDevice != nil && !isBusy
+  }
+
+  /// Text of the empty preview; the top-left hint is only true for paper sizes,
+  /// since a Custom area can sit anywhere on the glass.
+  public var placeholderText: String {
+    let position = settings.area.paper == .custom ? "on the glass" : "in the top-left corner"
+    return "No preview yet. Place the document face down \(position), then click Preview."
+  }
+
   // MARK: - Actions
 
   /// Checks the scanner against the current host; also the Retry action.
@@ -170,6 +188,19 @@ public final class ScanSession {
 
   public func cancel() {
     operation?.cancel()
+  }
+
+  /// `start` is the area when the drag began: the gesture reports a translation
+  /// from that moment, not from the previous event.
+  public func moveArea(from start: ScanArea, by deltaMM: CGSize) {
+    guard canDragArea, let bed = bedSizeMM else { return }
+    settings.area = start.moved(by: deltaMM, bedWidthMM: bed.width, bedHeightMM: bed.height)
+  }
+
+  public func resizeArea(corner: AreaCorner, to pointMM: CGPoint) {
+    guard canDragArea, let bed = bedSizeMM else { return }
+    settings.area = settings.area.resized(
+      corner: corner, to: pointMM, bedWidthMM: bed.width, bedHeightMM: bed.height)
   }
 
   public func dismissBanner() {

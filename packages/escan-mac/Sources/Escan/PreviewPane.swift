@@ -30,12 +30,10 @@ struct PreviewPane: View {
         .overlay { areaOutline }
         .padding(10)
     } else {
-      Text(
-        "No preview yet. Place the document face down in the top-left corner, then click Preview."
-      )
-      .multilineTextAlignment(.center)
-      .foregroundStyle(.secondary)
-      .padding(24)
+      Text(session.placeholderText)
+        .multilineTextAlignment(.center)
+        .foregroundStyle(.secondary)
+        .padding(24)
     }
   }
 
