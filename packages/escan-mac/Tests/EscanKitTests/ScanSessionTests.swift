@@ -142,6 +142,12 @@ private func fixedNow() -> Date {
     await settled(h)
   }
 
+  @Test func onlyFailedAndCancelledBannersAreDismissable() {
+    #expect(ScanSession.Banner.saved(URL(fileURLWithPath: "/tmp/a.pdf")).isDismissable == false)
+    #expect(ScanSession.Banner.failed("x").isDismissable)
+    #expect(ScanSession.Banner.cancelled.isDismissable)
+  }
+
   @Test func scanSavesTimestampedFile() async {
     let h = Harness()
     defer { h.cleanUp() }

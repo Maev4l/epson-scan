@@ -28,6 +28,13 @@ public final class ScanSession {
     case saved(URL)
     case failed(String)
     case cancelled
+
+    /// Only banners about a scan that did not produce a file carry Dismiss; the saved
+    /// banner offers Show in Finder alone and goes away with the next operation.
+    public var isDismissable: Bool {
+      if case .saved = self { return false }
+      return true
+    }
   }
 
   public var settings: ScanSettings {
