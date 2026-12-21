@@ -61,6 +61,8 @@ in the FS W encoder match VueScan's 300 dpi A4 FS W block exactly (covered by a 
   validity (clipped to the bed, nil if invalid). The preview drags/resizes it through
   `ScanSession.moveArea`/`resizeArea` (pure math in `AreaEditing`, whole-mm snapping, 5 mm minimum
   side); only Custom is draggable and not while busy. Old saved settings without a position decode
-  to 0,0.
+  to 0,0. A successful preview that replaces an earlier image resets `settings.area` to the
+  `ScanSettings()` default (saved) when the image arrives; the first preview, a cancelled or failed
+  preview and a scan keep the area.
 - `ScanSettings` is persisted as one JSON value; defaults: 300 dpi, color, A4, PDF, gamma 2.2, host
   `EPSONPX710W.local`.
