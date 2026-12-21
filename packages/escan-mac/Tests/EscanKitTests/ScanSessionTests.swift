@@ -456,4 +456,133 @@ private func fixedNow() -> Date {
         == "No preview yet. Place the document face down in the top-left corner, then click Preview."
     )
   }
+
+  @Test func secondPreviewResetsAreaToDefault() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.preview()
+    await settled(h)
+    h.session.settings.area = custom(40, 60, 80, 50)
+    let identifies = h.fake.identifyHosts.count
+    h.session.preview()
+    await settled(h)
+    let area = h.session.settings.area
+    #expect(area == ScanSettings().area)
+    #expect(area.paper == .a4)
+    #expect(area.customXMM == 0 && area.customYMM == 0)
+    #expect(area.customWidthMM == 100 && area.customHeightMM == 100)
+    #expect(h.fake.identifyHosts.count == identifies)
+    let reloaded = ScanSession(service: h.fake, defaults: h.defaults, now: fixedNow)
+    #expect(reloaded.settings.area == ScanSettings().area)
+  }
+
+  @Test func secondPreviewResetsPaperSizeToA4() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.preview()
+    await settled(h)
+    h.session.settings.area.paper = .letter
+    h.session.preview()
+    await settled(h)
+    #expect(h.session.settings.area == ScanSettings().area)
+  }
+
+  @Test func firstPreviewKeepsArea() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    let area = custom(40, 60, 80, 50)
+    h.session.settings.area = area
+    h.session.preview()
+    await settled(h)
+    #expect(h.session.previewImage != nil)
+    #expect(h.session.settings.area == area)
+  }
+
+  @Test func cancelledSecondPreviewKeepsArea() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.preview()
+    await settled(h)
+    let first = h.session.previewImage
+    let area = custom(40, 60, 80, 50)
+    h.session.settings.area = area
+    h.fake.script(events: [], suspendAfterEvents: true)
+    h.session.preview()
+    await eventually("suspended", { h.fake.isSuspended })
+    h.session.cancel()
+    await settled(h)
+    #expect(h.session.banner == .cancelled)
+    #expect(h.session.previewImage === first)
+    #expect(h.session.settings.area == area)
+  }
+
+  @Test func failedSecondPreviewKeepsArea() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.preview()
+    await settled(h)
+    let area = custom(40, 60, 80, 50)
+    h.session.settings.area = area
+    h.fake.script(events: [], thenFail: TransportError.timedOut)
+    h.session.preview()
+    await settled(h)
+    guard case .failed = h.session.banner else {
+      Issue.record("expected a failed banner, got \(String(describing: h.session.banner))")
+      return
+    }
+    #expect(h.session.settings.area == area)
+  }
+
+  @Test func unreachableSecondPreviewKeepsArea() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.preview()
+    await settled(h)
+    let area = custom(40, 60, 80, 50)
+    h.session.settings.area = area
+    h.fake.script(
+      events: [], thenFail: TransportError.unreachable(host: "EPSONPX710W.local", reason: "x"))
+    h.session.preview()
+    await settled(h)
+    #expect(h.session.statusText == "Scanner not reachable")
+    #expect(h.session.settings.area == area)
+  }
+
+  @Test func scanAfterPreviewKeepsArea() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.preview()
+    await settled(h)
+    let area = custom(40, 60, 80, 50)
+    h.session.settings.area = area
+    h.session.scan()
+    await settled(h)
+    #expect(h.session.settings.area == area)
+  }
+
+  @Test func secondPreviewKeepsOtherSettings() async {
+    let h = Harness()
+    defer { h.cleanUp() }
+    await h.session.connect()
+    h.session.preview()
+    await settled(h)
+    h.session.settings.dpi = 600
+    h.session.settings.mode = .gray
+    h.session.settings.format = .jpeg
+    h.session.settings.jpegQuality = 50
+    h.session.settings.gamma = 1.8
+    h.session.settings.area = custom(40, 60, 80, 50)
+    var expected = h.session.settings
+    expected.area = ScanSettings().area
+    h.session.preview()
+    await settled(h)
+    #expect(h.session.settings == expected)
+  }
 }

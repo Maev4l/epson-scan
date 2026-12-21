@@ -309,6 +309,11 @@ public final class ScanSession {
         banner = .saved(
           try await Self.save(image, parameters: result.parameters, settings: s, date: now()))
       } else {
+        // A new preview over an earlier one means the next document is on the
+        // glass, so the area set up for the previous one no longer applies.
+        // Resetting only once the new image arrives keeps the outline matching
+        // the image under it, and a cancelled or failed preview keeps the area.
+        if previewImage != nil { settings.area = ScanSettings().area }
         previewImage = image.cgImage()
       }
     } catch {
